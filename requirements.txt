@@ -1,1 +1,16 @@
-
+numpy
+pandas
+scikit-learn
+joblib
+nltk
+spacy
+datasketch
+sentence-transformers
+torch
+PyPDF2
+python-docx
+streamlit>=1.57
+matplotlib
+seaborn
+jupyter
+reportlab

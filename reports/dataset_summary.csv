@@ -1,0 +1,17 @@
+dataset_name,task_type,split,raw_rows,removed_rows,num_pairs,positive_count,negative_count,positive_ratio,unique_groups,unique_source_docs,unique_candidate_docs,mean_len_a_words,mean_len_b_words,median_len_a_words,median_len_b_words
+pan_plagiarism,plagiarism_detection,all,9558.0,0.0,9558,4779,4779,0.5,22,1088,3114,938.62,865.44,361.5,359.0
+pan_plagiarism,plagiarism_detection,train,,,6690,3346,3344,0.5001,15,792,2198,893.6,833.99,341.0,347.0
+pan_plagiarism,plagiarism_detection,val,,,1434,716,718,0.4993,3,147,457,1042.24,931.97,393.5,382.0
+pan_plagiarism,plagiarism_detection,test,,,1434,717,717,0.5,4,149,459,1045.02,945.61,424.5,418.5
+webis_cpc_11,paraphrase_identification,all,7859.0,512.0,7347,4066,3281,0.5534,3920,4345,7347,321.97,294.93,275.0,244.0
+webis_cpc_11,paraphrase_identification,train,,,5144,2833,2311,0.5507,2753,3011,5144,319.46,293.64,268.0,234.0
+webis_cpc_11,paraphrase_identification,val,,,1101,617,484,0.5604,582,672,1101,328.56,297.02,288.0,248.0
+webis_cpc_11,paraphrase_identification,test,,,1102,616,486,0.559,585,662,1102,327.13,298.87,299.5,258.5
+mrpc,paraphrase_identification,all,5801.0,2.0,5799,3898,1901,0.6722,5143,5799,5475,18.94,18.89,19.0,19.0
+mrpc,paraphrase_identification,train,,,4059,2728,1331,0.6721,3644,4059,3862,18.91,18.86,19.0,19.0
+mrpc,paraphrase_identification,val,,,870,585,285,0.6724,751,870,807,19.09,19.01,19.0,19.0
+mrpc,paraphrase_identification,test,,,870,585,285,0.6724,748,870,806,18.93,18.92,19.0,19.0
+paraphrase_combined,paraphrase_identification,all,13146.0,,13146,7964,5182,0.6058,9063,10144,12822,188.3,173.17,44.0,42.0
+paraphrase_combined,paraphrase_identification,train,,,9203,5561,3642,0.6043,6397,7070,9006,186.9,172.45,44.0,42.0
+paraphrase_combined,paraphrase_identification,val,,,1971,1202,769,0.6098,1333,1542,1908,191.96,174.31,45.0,44.0
+paraphrase_combined,paraphrase_identification,test,,,1972,1201,771,0.609,1333,1532,1908,191.16,175.36,44.0,41.0

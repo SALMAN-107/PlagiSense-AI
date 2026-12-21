@@ -1,0 +1,7 @@
+task_type,model_type,val_accuracy,val_precision,val_recall,val_f1,val_roc_auc,test_accuracy,test_precision,test_recall,test_f1,test_roc_auc,test_tn,test_fp,test_fn,test_tp,train_time_sec,test_inference_time_sec,test_ms_per_sample
+paraphrase_identification,svm,0.7402,0.8048,0.8103,0.8075,0.7809,0.7517,0.8111,0.8222,0.8166,0.7826,173,112,104,481,3.0331,0.6502,0.7474
+paraphrase_identification,random_forest,0.7195,0.8187,0.7487,0.7821,0.7791,0.7195,0.8248,0.7402,0.7802,0.7814,193,92,152,433,1.4141,0.3823,0.4395
+paraphrase_identification,logistic_regression,0.7046,0.8445,0.6872,0.7578,0.8012,0.7345,0.8569,0.7265,0.7863,0.8016,214,71,160,425,0.1299,0.0009,0.001
+plagiarism_detection,logistic_regression,0.9629,0.9576,0.9686,0.9631,0.9951,0.9671,0.9823,0.9514,0.9666,0.9976,344,6,17,333,0.0162,0.0007,0.001
+plagiarism_detection,random_forest,0.9629,0.9655,0.96,0.9628,0.9969,0.97,0.9881,0.9514,0.9694,0.9975,346,4,17,333,1.0755,0.2935,0.4193
+plagiarism_detection,svm,0.96,0.9522,0.9686,0.9603,0.9953,0.97,0.9824,0.9571,0.9696,0.9969,344,6,15,335,0.1129,0.0628,0.0897

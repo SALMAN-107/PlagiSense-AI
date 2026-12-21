@@ -1,0 +1,35 @@
+{
+  "task_type": "paraphrase_identification",
+  "dataset": "mrpc",
+  "model_type": "svm",
+  "sbert_model_name": "all-MiniLM-L6-v2",
+  "feature_columns": [
+    "tfidf_cosine_similarity",
+    "word_ngram_similarity",
+    "char_ngram_similarity",
+    "sbert_similarity",
+    "exact_match_indicator"
+  ],
+  "metrics": {
+    "task_type": "paraphrase_identification",
+    "model_type": "svm",
+    "val_accuracy": 0.7402,
+    "val_precision": 0.8048,
+    "val_recall": 0.8103,
+    "val_f1": 0.8075,
+    "val_roc_auc": 0.7809,
+    "test_accuracy": 0.7517,
+    "test_precision": 0.8111,
+    "test_recall": 0.8222,
+    "test_f1": 0.8166,
+    "test_roc_auc": 0.7826,
+    "test_tn": 173,
+    "test_fp": 112,
+    "test_fn": 104,
+    "test_tp": 481,
+    "train_time_sec": 3.0331,
+    "test_inference_time_sec": 0.6502,
+    "test_ms_per_sample": 0.7474
+  },
+  "saved_at_utc": "2026-12-07T14:18:31.183368+00:00"
+}

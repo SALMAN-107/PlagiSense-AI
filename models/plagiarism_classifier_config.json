@@ -1,0 +1,35 @@
+{
+  "task_type": "plagiarism_detection",
+  "dataset": "pan_pc_11",
+  "model_type": "logistic_regression",
+  "sbert_model_name": "all-MiniLM-L6-v2",
+  "feature_columns": [
+    "tfidf_cosine_similarity",
+    "word_ngram_similarity",
+    "char_ngram_similarity",
+    "sbert_similarity",
+    "exact_match_indicator"
+  ],
+  "metrics": {
+    "task_type": "plagiarism_detection",
+    "model_type": "logistic_regression",
+    "val_accuracy": 0.9629,
+    "val_precision": 0.9576,
+    "val_recall": 0.9686,
+    "val_f1": 0.9631,
+    "val_roc_auc": 0.9951,
+    "test_accuracy": 0.9671,
+    "test_precision": 0.9823,
+    "test_recall": 0.9514,
+    "test_f1": 0.9666,
+    "test_roc_auc": 0.9976,
+    "test_tn": 344,
+    "test_fp": 6,
+    "test_fn": 17,
+    "test_tp": 333,
+    "train_time_sec": 0.0162,
+    "test_inference_time_sec": 0.0007,
+    "test_ms_per_sample": 0.001
+  },
+  "saved_at_utc": "2026-12-07T14:18:34.567190+00:00"
+}
