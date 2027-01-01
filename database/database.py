@@ -241,6 +241,14 @@ def get_analysis_history(
     return [dict(row) for row in rows]
 
 
+def get_analysis_count(db_path: str | Path | None = None) -> int:
+    """Return the total number of saved analyses, independent of history page size."""
+    initialize_database(db_path)
+    with closing(sqlite3.connect(_database_path(db_path))) as connection:
+        row = connection.execute("SELECT COUNT(*) FROM analysis_history").fetchone()
+    return int(row[0]) if row else 0
+
+
 def get_analysis_details(
     analysis_id: int,
     db_path: str | Path | None = None,
