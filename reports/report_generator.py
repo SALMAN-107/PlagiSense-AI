@@ -7,12 +7,30 @@ from datetime import datetime, timezone
 from io import BytesIO
 from typing import Any, Mapping
 
+from src.preprocessing import split_sentences
+
 _SUSPICIOUS_CATEGORIES = {
     "exact match",
     "near-duplicate match",
     "potential paraphrase",
     "model-flagged similarity",
 }
+
+def _highlighted_essay_markup(
+    essay_text: str,
+    suspicious_sentences: set[str],
+) -> list[str]:
+    """Return ReportLab-safe sentence markup with highlights that survive line wrapping."""
+    normalized_matches = {sentence.strip() for sentence in suspicious_sentences}
+    markup: list[str] = []
+    for sentence in split_sentences(essay_text):
+        escaped = html.escape(sentence, quote=True)
+        if sentence.strip() in normalized_matches:
+            escaped = f'<font backColor="#fff2a8">{escaped}</font>'
+        markup.append(escaped)
+    return markup
+
+
 
 
 def generate_html_report(
@@ -221,12 +239,16 @@ def generate_pdf_report(
     )
 
     if essay_text:
-        story.extend(
-            [
-                Paragraph("Essay text", styles["Heading2"]),
-                Paragraph(safe(essay_text).replace("\n", "<br/>"), styles["ReportBody"]),
-            ]
+        story.append(
+            Paragraph("Essay text with suspicious sentences highlighted", styles["Heading2"])
         )
+        suspicious_text = {
+            str(item.get("submitted_sentence", "")).strip()
+            for item in suspicious
+            if item.get("submitted_sentence")
+        }
+        for sentence_markup in _highlighted_essay_markup(essay_text, suspicious_text):
+            story.append(Paragraph(sentence_markup, styles["ReportBody"]))
 
     story.append(Paragraph("Suspicious sentences and source comparisons", styles["Heading2"]))
     if not suspicious:

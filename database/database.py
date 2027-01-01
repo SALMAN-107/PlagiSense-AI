@@ -241,6 +241,14 @@ def get_analysis_history(
     return [dict(row) for row in rows]
 
 
+def get_analysis_count(db_path: str | Path | None = None) -> int:
+    """Return the total number of saved analyses, independent of history page size."""
+    initialize_database(db_path)
+    with closing(sqlite3.connect(_database_path(db_path))) as connection:
+        row = connection.execute("SELECT COUNT(*) FROM analysis_history").fetchone()
+    return int(row[0]) if row else 0
+
+
 def get_analysis_details(
     analysis_id: int,
     db_path: str | Path | None = None,
@@ -279,7 +287,17 @@ def seed_module1_reference_documents(
     csv_path = Path(source_csv) if source_csv is not None else DEFAULT_MODULE1_REFERENCE_CSV
     if not csv_path.exists():
         raise FileNotFoundError(
-            f"Module 1 reference dataset not found at {csv_path}. Run Module 1 preparation first."
+            f"Module 1 reference dataset is missing at {csv_path}. "
+            "Restore the processed dataset with Git LFS (git lfs install, then git lfs pull), "
+            "or generate it by running the Module 1 dataset pipeline."
+        )
+    with csv_path.open("rb") as dataset_file:
+        header = dataset_file.read(256)
+    if header.startswith(b"version https://git-lfs.github.com/spec/v1"):
+        raise FileNotFoundError(
+            f"{csv_path} is only a Git LFS pointer, not the actual CSV data. "
+            "From the repository root run: git lfs install && git lfs pull. "
+            "Do not open the pointer file as a CSV."
         )
     if limit < 1:
         raise ValueError("limit must be at least 1.")

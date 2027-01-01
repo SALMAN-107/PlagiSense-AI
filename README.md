@@ -9,7 +9,7 @@ Similarity results are indicators for human review, not definitive proof of plag
 
 ## Requirements
 
-- Python 3.10 or later
+- Python 3.10–3.13 (the pinned dependency set is intended for this range)
 - The packages listed in `requirements.txt`
 - Network access on first use if the Sentence-BERT model
   (`all-MiniLM-L6-v2`) is not already cached
@@ -49,6 +49,16 @@ python -m pip install --upgrade pip
 python -m pip install -r requirements.txt
 streamlit run app.py
 ```
+
+Prepared CSV datasets use Git LFS. After cloning, restore them with:
+
+```powershell
+git lfs install
+git lfs pull
+```
+
+Do not use GitHub's Download ZIP as a substitute for an LFS-enabled clone; it may
+contain pointer files instead of the actual large CSV data. See [datasets/README.md](datasets/README.md).
 
 Open the local URL printed by Streamlit (normally `http://localhost:8501`).
 

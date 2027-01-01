@@ -14,6 +14,7 @@ from database.database import (
     delete_reference_document,
     get_analysis_details,
     get_analysis_history,
+    get_analysis_count,
     get_reference_documents,
     initialize_database,
     save_analysis,
@@ -344,12 +345,13 @@ except RuntimeError as error:
 
 reference_documents = get_reference_documents()
 history = get_analysis_history()
+history_total = get_analysis_count()
 
 with st.sidebar:
     st.markdown("## PlagiSense AI")
     st.caption("Intelligent Essay Plagiarism Detection System")
     st.metric("Reference documents", len(reference_documents), border=True)
-    st.metric("Completed analyses", len(history), border=True)
+    st.metric("Completed analyses", history_total, border=True)
     if model_bundles:
         st.badge(f"{len(model_bundles)} ML models active", icon=":material/check:", color="green")
     else:
@@ -769,6 +771,9 @@ with references_tab:
 
 with history_tab:
     if history:
+        st.caption(
+            f"Showing the {len(history)} most recent analyses out of {history_total} total."
+        )
         history_df = pd.DataFrame(
             [
                 {
