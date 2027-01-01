@@ -771,6 +771,9 @@ with references_tab:
 
 with history_tab:
     if history:
+        st.caption(
+            f"Showing the {len(history)} most recent analyses out of {history_total} total."
+        )
         history_df = pd.DataFrame(
             [
                 {
