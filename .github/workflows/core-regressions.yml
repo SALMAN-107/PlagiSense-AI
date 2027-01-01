@@ -1,0 +1,30 @@
+name: Core reliability regressions
+
+on:
+  push:
+    branches:
+      - fix/core-reliability
+  pull_request:
+    branches:
+      - main
+
+jobs:
+  focused-regressions:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install focused test dependency
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install pandas==2.3.3
+      - name: Run core regression tests
+        run: |
+          python -m unittest discover -s tests -p "test_preprocessing_regressions.py" -v
+          python -m unittest discover -s tests -p "test_report_highlighting.py" -v
+          python -m unittest discover -s tests -p "test_database_history_regressions.py" -v
+          python -m unittest discover -s tests -p "test_dataset_lfs_regression.py" -v
