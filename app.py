@@ -463,6 +463,85 @@ with analyze_tab:
         except (ValueError, RuntimeError, OSError, ImportError, sqlite3.Error) as error:
             st.error(f"Analysis could not be completed: {error}")
 
+    st.divider()
+    st.subheader("Internet source discovery")
+    st.caption(
+        "Manually search academic indexes and the public web for candidate sources. "
+        "Only selected sentence excerpts are sent as search queries; the full essay is not uploaded."
+    )
+    internet_col1, internet_col2 = st.columns(2)
+    with internet_col1:
+        search_academic = st.checkbox("Academic papers (OpenAlex + Semantic Scholar)", value=True,
+                                      key="internet_academic_enabled")
+        search_crossref = st.checkbox("Also search Crossref", value=False,
+                                      key="internet_crossref_enabled")
+    with internet_col2:
+        search_general_web = st.checkbox("General websites (Brave Search)", value=True,
+                                         key="internet_web_enabled")
+        query_limit = st.slider("Maximum search excerpts", 1, 8, 4,
+                                key="internet_query_limit")
+    internet_clicked = st.button(
+        "Start Internet Scan", type="secondary", icon=":material/travel_explore:",
+        key="internet_scan_button",
+        disabled=not bool(essay_text and (search_academic or search_general_web)),
+    )
+    if internet_clicked:
+        from src.online_search import search_online_sources
+        try:
+            with st.spinner("Searching selected academic and web indexes..."):
+                internet_result = search_online_sources(
+                    essay_text,
+                    include_academic=search_academic,
+                    include_web=search_general_web,
+                    include_crossref=search_crossref,
+                    max_queries=int(query_limit),
+                    per_provider=5,
+                )
+            st.session_state["current_internet_scan"] = {
+                "essay_sha256": hashlib.sha256(essay_bytes).hexdigest(),
+                "result": internet_result,
+            }
+        except Exception as error:
+            st.error(f"Internet scan could not be completed: {error}")
+
+    saved_internet_scan = st.session_state.get("current_internet_scan")
+    if saved_internet_scan and saved_internet_scan.get("essay_sha256") == (
+        hashlib.sha256(essay_bytes).hexdigest() if essay_bytes else None
+    ):
+        online_result = saved_internet_scan["result"]
+        st.markdown("**Internet discovery results**")
+        st.caption(
+            f"{len(online_result.get('queries', []))} query excerpts · "
+            f"{len(online_result.get('sources', []))} unique candidate sources"
+        )
+        if online_result.get("errors"):
+            with st.expander("Provider messages", expanded=False):
+                for message in online_result["errors"]:
+                    st.warning(message)
+        if online_result.get("sources"):
+            for source in online_result["sources"]:
+                with st.container(border=True):
+                    st.markdown(f"**{source.get('title', 'Untitled source')}**")
+                    st.caption(
+                        f"{source.get('provider', 'Provider')} · "
+                        f"{source.get('source_type', 'source')} · "
+                        f"{source.get('retrieval_status', 'metadata_only')}"
+                    )
+                    if source.get("publication_year"):
+                        st.caption(f"Publication year: {source['publication_year']}")
+                    if source.get("authors"):
+                        st.caption("Authors: " + ", ".join(source["authors"][:5]))
+                    if source.get("abstract"):
+                        st.write(str(source["abstract"])[:700])
+                    if source.get("url"):
+                        st.markdown(f"[Open source]({source['url']})")
+            st.info(
+                "These are discovery results, not verified text matches. "
+                "Full-text retrieval and passage-level comparison are not yet enabled."
+            )
+        else:
+            st.info("No candidate sources were returned. Check provider configuration and try again.")
+
     current_analysis = st.session_state.get("current_analysis")
     current_hash = hashlib.sha256(essay_bytes).hexdigest() if essay_bytes else None
     if current_analysis and (not essay_bytes or current_analysis["upload_sha256"] != current_hash):
