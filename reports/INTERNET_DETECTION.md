@@ -39,3 +39,7 @@ Run:
 ```bash
 python -m unittest tests.test_online_search -v
 ```
+
+## Offline tests
+
+Run `python -m unittest tests.test_online_search tests.test_web_comparison -v`.
