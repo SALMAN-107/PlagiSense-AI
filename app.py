@@ -535,10 +535,87 @@ with analyze_tab:
                         st.write(str(source["abstract"])[:700])
                     if source.get("url"):
                         st.markdown(f"[Open source]({source['url']})")
-            st.info(
-                "These are discovery results, not verified text matches. "
-                "Full-text retrieval and passage-level comparison are not yet enabled."
+            st.caption(
+                "Discovery results are candidate sources. You can now retrieve and compare "
+                "a small number of accessible public HTML/text pages."
             )
+            max_pages = st.slider(
+                "Maximum public pages to retrieve", 1, 5, 3,
+                key="internet_page_limit",
+            )
+            use_semantic = st.checkbox(
+                "Include Sentence-BERT semantic comparison (may load model weights)",
+                value=False, key="internet_semantic_compare",
+            )
+            compare_clicked = st.button(
+                "Retrieve pages and compare passages",
+                key="retrieve_compare_online",
+                disabled=not bool(online_result.get("sources")),
+            )
+            if compare_clicked:
+                from src.source_fetcher import fetch_public_page, SourceFetchError
+                from src.web_comparison import compare_with_source
+                comparisons = []
+                fetch_errors = []
+                candidate_sources = [
+                    item for item in online_result["sources"]
+                    if item.get("url", "").startswith(("http://", "https://"))
+                ][:int(max_pages)]
+                with st.spinner("Checking access rules and comparing public source pages..."):
+                    for source_meta in candidate_sources:
+                        try:
+                            page = fetch_public_page(source_meta["url"])
+                            merged_source = {**source_meta, **page}
+                            comparisons.append(compare_with_source(
+                                essay_text, merged_source,
+                                include_semantic=bool(use_semantic),
+                            ))
+                        except (SourceFetchError, RuntimeError, OSError, ImportError, ValueError) as error:
+                            fetch_errors.append(
+                                f"{source_meta.get('title', source_meta.get('url'))}: {error}"
+                            )
+                st.session_state["current_online_comparisons"] = {
+                    "essay_sha256": hashlib.sha256(essay_bytes).hexdigest(),
+                    "comparisons": comparisons,
+                    "errors": fetch_errors,
+                }
+
+            saved_comparisons = st.session_state.get("current_online_comparisons")
+            if saved_comparisons and saved_comparisons.get("essay_sha256") == hashlib.sha256(essay_bytes).hexdigest():
+                st.markdown("**Passage comparison results**")
+                for message in saved_comparisons.get("errors", []):
+                    st.warning(message)
+                for comparison in saved_comparisons.get("comparisons", []):
+                    source_meta = comparison.get("source", {})
+                    with st.container(border=True):
+                        st.markdown(f"**{source_meta.get('title', 'Retrieved source')}**")
+                        if source_meta.get("url"):
+                            st.markdown(f"[Open original source]({source_meta['url']})")
+                        st.caption(
+                            f"{comparison.get('compared_essay_sentences', 0)} essay sentences · "
+                            f"{comparison.get('source_sentence_count', 0)} source sentences"
+                        )
+                        matches = comparison.get("matches", [])
+                        if not matches:
+                            st.info("No candidate passage exceeded the screening thresholds.")
+                        for match in matches:
+                            st.markdown(f"**Essay sentence {match['essay_sentence_index'] + 1}**")
+                            st.write(match["essay_sentence"])
+                            for candidate in match["best_candidates"][:2]:
+                                st.write("Source passage: " + candidate["source_passage"])
+                                st.caption(
+                                    f"Word n-gram: {candidate['word_ngram_similarity']:.3f} · "
+                                    f"Character n-gram: {candidate['char_ngram_similarity']:.3f} · "
+                                    f"Exact: {candidate['exact_match_indicator']:.3f}"
+                                    + (
+                                        f" · Semantic: {candidate['semantic_similarity']:.3f}"
+                                        if candidate.get("semantic_similarity") is not None else ""
+                                    )
+                                )
+                st.warning(
+                    "Similarity candidates are not proof of plagiarism. Review the original "
+                    "sources and context before drawing conclusions."
+                )
         else:
             st.info("No candidate sources were returned. Check provider configuration and try again.")
 
