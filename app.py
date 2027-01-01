@@ -463,6 +463,162 @@ with analyze_tab:
         except (ValueError, RuntimeError, OSError, ImportError, sqlite3.Error) as error:
             st.error(f"Analysis could not be completed: {error}")
 
+    st.divider()
+    st.subheader("Internet source discovery")
+    st.caption(
+        "Manually search academic indexes and the public web for candidate sources. "
+        "Only selected sentence excerpts are sent as search queries; the full essay is not uploaded."
+    )
+    internet_col1, internet_col2 = st.columns(2)
+    with internet_col1:
+        search_academic = st.checkbox("Academic papers (OpenAlex + Semantic Scholar)", value=True,
+                                      key="internet_academic_enabled")
+        search_crossref = st.checkbox("Also search Crossref", value=False,
+                                      key="internet_crossref_enabled")
+    with internet_col2:
+        search_general_web = st.checkbox("General websites (Brave Search)", value=True,
+                                         key="internet_web_enabled")
+        query_limit = st.slider("Maximum search excerpts", 1, 8, 4,
+                                key="internet_query_limit")
+    internet_clicked = st.button(
+        "Start Internet Scan", type="secondary", icon=":material/travel_explore:",
+        key="internet_scan_button",
+        disabled=not bool(essay_text and (search_academic or search_general_web)),
+    )
+    if internet_clicked:
+        from src.online_search import search_online_sources
+        try:
+            with st.spinner("Searching selected academic and web indexes..."):
+                internet_result = search_online_sources(
+                    essay_text,
+                    include_academic=search_academic,
+                    include_web=search_general_web,
+                    include_crossref=search_crossref,
+                    max_queries=int(query_limit),
+                    per_provider=5,
+                )
+            st.session_state["current_internet_scan"] = {
+                "essay_sha256": hashlib.sha256(essay_bytes).hexdigest(),
+                "result": internet_result,
+            }
+        except Exception as error:
+            st.error(f"Internet scan could not be completed: {error}")
+
+    saved_internet_scan = st.session_state.get("current_internet_scan")
+    if saved_internet_scan and saved_internet_scan.get("essay_sha256") == (
+        hashlib.sha256(essay_bytes).hexdigest() if essay_bytes else None
+    ):
+        online_result = saved_internet_scan["result"]
+        st.markdown("**Internet discovery results**")
+        st.caption(
+            f"{len(online_result.get('queries', []))} query excerpts · "
+            f"{len(online_result.get('sources', []))} unique candidate sources"
+        )
+        if online_result.get("errors"):
+            with st.expander("Provider messages", expanded=False):
+                for message in online_result["errors"]:
+                    st.warning(message)
+        if online_result.get("sources"):
+            for source in online_result["sources"]:
+                with st.container(border=True):
+                    st.markdown(f"**{source.get('title', 'Untitled source')}**")
+                    st.caption(
+                        f"{source.get('provider', 'Provider')} · "
+                        f"{source.get('source_type', 'source')} · "
+                        f"{source.get('retrieval_status', 'metadata_only')}"
+                    )
+                    if source.get("publication_year"):
+                        st.caption(f"Publication year: {source['publication_year']}")
+                    if source.get("authors"):
+                        st.caption("Authors: " + ", ".join(source["authors"][:5]))
+                    if source.get("abstract"):
+                        st.write(str(source["abstract"])[:700])
+                    if source.get("url"):
+                        st.markdown(f"[Open source]({source['url']})")
+            st.caption(
+                "Discovery results are candidate sources. You can now retrieve and compare "
+                "a small number of accessible public HTML/text pages."
+            )
+            max_pages = st.slider(
+                "Maximum public pages to retrieve", 1, 5, 3,
+                key="internet_page_limit",
+            )
+            use_semantic = st.checkbox(
+                "Include Sentence-BERT semantic comparison (may load model weights)",
+                value=False, key="internet_semantic_compare",
+            )
+            compare_clicked = st.button(
+                "Retrieve pages and compare passages",
+                key="retrieve_compare_online",
+                disabled=not bool(online_result.get("sources")),
+            )
+            if compare_clicked:
+                from src.source_fetcher import fetch_public_page, SourceFetchError
+                from src.web_comparison import compare_with_source
+                comparisons = []
+                fetch_errors = []
+                candidate_sources = [
+                    item for item in online_result["sources"]
+                    if item.get("url", "").startswith(("http://", "https://"))
+                ][:int(max_pages)]
+                with st.spinner("Checking access rules and comparing public source pages..."):
+                    for source_meta in candidate_sources:
+                        try:
+                            page = fetch_public_page(source_meta["url"])
+                            merged_source = {**source_meta, **page}
+                            comparisons.append(compare_with_source(
+                                essay_text, merged_source,
+                                include_semantic=bool(use_semantic),
+                            ))
+                        except (SourceFetchError, RuntimeError, OSError, ImportError, ValueError) as error:
+                            fetch_errors.append(
+                                f"{source_meta.get('title', source_meta.get('url'))}: {error}"
+                            )
+                st.session_state["current_online_comparisons"] = {
+                    "essay_sha256": hashlib.sha256(essay_bytes).hexdigest(),
+                    "comparisons": comparisons,
+                    "errors": fetch_errors,
+                }
+
+            saved_comparisons = st.session_state.get("current_online_comparisons")
+            if saved_comparisons and saved_comparisons.get("essay_sha256") == hashlib.sha256(essay_bytes).hexdigest():
+                st.markdown("**Passage comparison results**")
+                for message in saved_comparisons.get("errors", []):
+                    st.warning(message)
+                for comparison in saved_comparisons.get("comparisons", []):
+                    source_meta = comparison.get("source", {})
+                    with st.container(border=True):
+                        st.markdown(f"**{source_meta.get('title', 'Retrieved source')}**")
+                        if source_meta.get("url"):
+                            st.markdown(f"[Open original source]({source_meta['url']})")
+                        st.caption(
+                            f"{comparison.get('compared_essay_sentences', 0)} essay sentences · "
+                            f"{comparison.get('source_sentence_count', 0)} source sentences"
+                        )
+                        matches = comparison.get("matches", [])
+                        if not matches:
+                            st.info("No candidate passage exceeded the screening thresholds.")
+                        for match in matches:
+                            st.markdown(f"**Essay sentence {match['essay_sentence_index'] + 1}**")
+                            st.write(match["essay_sentence"])
+                            for candidate in match["best_candidates"][:2]:
+                                st.write("Source passage: " + candidate["source_passage"])
+                                st.caption(
+                                    f"Word n-gram: {candidate['word_ngram_similarity']:.3f} · "
+                                    f"Character n-gram: {candidate['char_ngram_similarity']:.3f} · "
+                                    f"Exact: {candidate['exact_match_indicator']:.3f}"
+                                    + (
+                                        f" · Semantic: {candidate['semantic_similarity']:.3f}"
+                                        if candidate.get("semantic_similarity") is not None else ""
+                                    )
+                                )
+                st.warning(
+                    "Similarity candidates are not proof of plagiarism. Review the original "
+                    "sources and context before drawing conclusions."
+                )
+        else:
+            st.info("No candidate sources were returned. Check provider configuration and try again.")
+
     current_analysis = st.session_state.get("current_analysis")
     current_hash = hashlib.sha256(essay_bytes).hexdigest() if essay_bytes else None
     if current_analysis and (not essay_bytes or current_analysis["upload_sha256"] != current_hash):
