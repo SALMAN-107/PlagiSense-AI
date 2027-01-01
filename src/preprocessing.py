@@ -5,9 +5,9 @@ from __future__ import annotations
 import re
 import unicodedata
 
-_WHITESPACE_RE = re.compile(r"\\s+")
-_LINE_BOUNDARY_RE = re.compile(r"(?:\\r?\\n)+")
-_SENTENCE_END_RE = re.compile(r"""([.!?]+["')\\]]*)(\\s+)""")
+_WHITESPACE_RE = re.compile(r"\s+")
+_LINE_BOUNDARY_RE = re.compile(r"(?:\r?\n)+")
+_SENTENCE_END_RE = re.compile(r"""([.!?]+["')\]]*)(\s+)""")
 _COMMON_ABBREVIATIONS = {
     "dr", "mr", "mrs", "ms", "prof", "sr", "jr", "vs", "e.g", "i.e",
     "u.s", "u.k", "etc", "no", "fig", "inc", "ltd", "dept", "approx",
@@ -17,7 +17,7 @@ _COMMON_ABBREVIATIONS = {
 def clean_text(text: str) -> str:
     """Normalize Unicode and collapse whitespace for comparison features."""
     normalized = unicodedata.normalize("NFKC", str(text))
-    normalized = normalized.replace("\\x00", " ")
+    normalized = normalized.replace("\x00", " ")
     return _WHITESPACE_RE.sub(" ", normalized).strip()
 
 
@@ -29,7 +29,7 @@ def _split_paragraph(paragraph: str) -> list[str]:
         punctuation = match.group(1)
         boundary_end = match.end(1)
         prefix = paragraph[start:match.start(1)].rstrip()
-        token_match = re.search(r"([A-Za-z]+(?:\\.[A-Za-z]+)*)$", prefix)
+        token_match = re.search(r"([A-Za-z]+(?:\.[A-Za-z]+)*)$", prefix)
         last_token = token_match.group(1).casefold() if token_match else ""
         is_decimal = (
             punctuation.startswith(".")
@@ -62,7 +62,7 @@ def split_sentences(text: str) -> list[str]:
     """
     if not text or not str(text).strip():
         return []
-    normalized = unicodedata.normalize("NFKC", str(text)).replace("\\x00", " ")
+    normalized = unicodedata.normalize("NFKC", str(text)).replace("\x00", " ")
     paragraphs = [
         part.strip()
         for part in _LINE_BOUNDARY_RE.split(normalized)
