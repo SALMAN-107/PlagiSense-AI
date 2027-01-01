@@ -57,12 +57,13 @@ def _build_reference_passages(
     for document in reference_documents:
         reference_id = str(document.get("id", ""))
         name = str(document.get("filename", "Reference document"))
-        content = clean_text(str(document.get("content", "")))
-        if not reference_id or not content:
+        content = str(document.get("content", ""))
+        if not reference_id or not content.strip():
             continue
+        # Segment before whitespace normalization so paragraph boundaries survive.
         sentences = split_sentences(content)
         if not sentences:
-            sentences = [content]
+            sentences = [clean_text(content)]
         for index, sentence in enumerate(sentences):
             passage_id = f"{reference_id}::{index}"
             passages[passage_id] = sentence
@@ -184,13 +185,15 @@ def analyze_essay(
     is suspicious-text coverage, not an average of model scores.
     """
     analysis_start = time.perf_counter()
-    normalized_essay = clean_text(essay_text)
-    if not normalized_essay:
+    # Sentence segmentation must receive the original line breaks. clean_text()
+    # intentionally collapses whitespace and is therefore only used afterward.
+    source_text = str(essay_text).replace("\x00", " ")
+    sentences = split_sentences(source_text)
+    normalized_essay = clean_text(source_text)
+    if not normalized_essay or not sentences:
         raise ValueError("The essay contains no extractable text.")
     if not reference_documents:
         raise ValueError("Add at least one reference document before analysis.")
-
-    sentences = split_sentences(normalized_essay)
     passages, passage_metadata = _build_reference_passages(reference_documents)
     if not passages:
         raise ValueError("The reference library contains no extractable text.")
