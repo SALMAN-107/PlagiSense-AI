@@ -35,3 +35,4 @@ jobs:
           python -m unittest discover -s tests -p "test_hybrid_retrieval_regression.py" -v
           python -m unittest discover -s tests -p "test_dataset_pipeline.py" -v
           python -m unittest discover -s tests -p "test_minhash_lsh.py" -v
+          python -m unittest discover -s tests -p "test_semantic_and_classifier.py" -v
