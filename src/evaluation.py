@@ -24,10 +24,19 @@ def summarize_analysis(
     suspicious = [
         item for item in sentences if item.get("category") in _SUSPICIOUS_CATEGORIES
     ]
-    suspicious_words = sum(
-        len(_WORD_RE.findall(str(item.get("submitted_sentence", ""))))
+    # A repeated result row for the same submitted sentence must not inflate
+    # document-level coverage. Keep category counts unchanged for diagnostics.
+    unique_suspicious_texts = {
+        str(item.get("submitted_sentence", "")).strip()
         for item in suspicious
+        if str(item.get("submitted_sentence", "")).strip()
+    }
+    suspicious_words = sum(
+        len(_WORD_RE.findall(sentence)) for sentence in unique_suspicious_texts
     )
+    # Defensive bound: coverage is a proportion of the submitted essay and
+    # must never exceed 100%, even if upstream results overlap.
+    suspicious_words = min(suspicious_words, total_words)
     exact_count = sum(item.get("category") == "exact match" for item in suspicious)
     near_count = sum(
         item.get("category") == "near-duplicate match" for item in suspicious

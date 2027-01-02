@@ -743,8 +743,9 @@ def _candidate_ids_legacy(
     selected = set(retrieved_by_id)
     if len(passages) <= max_exhaustive_passages:
         selected.update(passages)
-    elif not selected:
-        # Original fallback: ran only when LSH returned zero candidates
+    else:
+        # LSH is approximate. Always merge a bounded lexical shortlist for large
+        # libraries so partial, unrelated LSH hits cannot suppress a missed match.
         lexical_ranked = sorted(
             passages,
             key=lambda passage_id: (
