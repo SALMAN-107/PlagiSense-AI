@@ -102,9 +102,10 @@ percentage.
 
 Candidate reference passages are sentences indexed with MinHash/LSH. For libraries of
 up to 200 passages, the analyzer ranks the full library lexically before capping feature
-analysis at 40 candidates per submitted sentence. Larger libraries query the LSH index
-first and fall back to bounded lexical ranking only when LSH returns zero candidates.
-This limits runtime, but no candidate retrieval strategy can guarantee finding every paraphrase.
+analysis at 40 candidates per submitted sentence. Larger libraries combine LSH results with a bounded lexical shortlist before feature
+analysis, then deduplicate candidates and cap the shortlist at 40. This reduces the risk
+that partial LSH hits hide a relevant candidate. Retrieval remains approximate: no
+candidate strategy can guarantee finding every paraphrase.
 
 ## Data handling
 

@@ -153,9 +153,25 @@ def train_and_evaluate_models(
     X_va = _to_feature_array(X_val, feature_columns)
     X_te = _to_feature_array(X_test, feature_columns)
 
-    y_tr = np.asarray(y_train, dtype=int)
-    y_va = np.asarray(y_val, dtype=int)
-    y_te = np.asarray(y_test, dtype=int)
+    y_tr = np.asarray(y_train, dtype=int).reshape(-1)
+    y_va = np.asarray(y_val, dtype=int).reshape(-1)
+    y_te = np.asarray(y_test, dtype=int).reshape(-1)
+
+    # Fail early on malformed splits rather than producing misleading metrics.
+    if len(X_tr) != len(y_tr) or len(X_va) != len(y_va) or len(X_te) != len(y_te):
+        raise ValueError("Each feature split must have the same number of rows as its label split.")
+    if any(len(y) == 0 for y in (y_tr, y_va, y_te)):
+        raise ValueError("Train, validation, and test splits must all contain at least one row.")
+    if len(label_names) != 2 or len(set(label_names)) != 2:
+        raise ValueError("label_names must contain exactly two distinct class names in [0, 1] order.")
+    for split_name, values in (("train", y_tr), ("validation", y_va), ("test", y_te)):
+        if not np.isin(values, [0, 1]).all():
+            raise ValueError(f"{split_name} labels must be binary integers 0 or 1.")
+        if set(np.unique(values)) != {0, 1}:
+            raise ValueError(f"{split_name} split must contain both classes 0 and 1.")
+    for split_name, values in (("train", X_tr), ("validation", X_va), ("test", X_te)):
+        if not np.isfinite(values).all():
+            raise ValueError(f"{split_name} features contain NaN or infinite values.")
 
     # Fit LabelEncoder mapping string class names cleanly to [0, 1]
     label_encoder = LabelEncoder()
@@ -440,59 +456,3 @@ def predict_similarity_type(
     if single_input:
         return outputs[0]
     return outputs
-
-
-def find_optimal_threshold(
-    y_true: Sequence[int] | np.ndarray,
-    y_prob: Sequence[float] | np.ndarray,
-    *,
-    max_fpr: float | None = None,
-    min_recall: float = 0.0,
-    thresholds: Sequence[float] | np.ndarray | None = None,
-) -> dict[str, Any]:
-    """Select a calibrated probability threshold on validation data to manage FPR vs recall.
-
-    Addresses high FPR observed on hard negatives (e.g., MRPC SVM 39.3% FPR at 0.50 cutoff)
-    without retraining or overwriting saved model bundles.
-    """
-    yt = np.asarray(y_true, dtype=int)
-    yp = np.asarray(y_prob, dtype=float)
-    if yt.shape != yp.shape or yt.size == 0:
-        raise ValueError("y_true and y_prob must be non-empty arrays with equal shape.")
-    grid = (
-        np.linspace(0.05, 0.95, 181)
-        if thresholds is None
-        else np.asarray(thresholds, dtype=float)
-    )
-
-    best: dict[str, Any] | None = None
-    best_fallback: dict[str, Any] | None = None
-    neg_total = max(int(np.sum(yt == 0)), 1)
-
-    for thr in grid:
-        preds = (yp >= thr).astype(int)
-        prec = float(precision_score(yt, preds, zero_division=0))
-        rec = float(recall_score(yt, preds, zero_division=0))
-        f1 = float(f1_score(yt, preds, zero_division=0))
-        fp = int(np.sum((preds == 1) & (yt == 0)))
-        fpr = fp / neg_total
-        cand = {
-            "threshold": round(float(thr), 4),
-            "precision": round(prec, 4),
-            "recall": round(rec, 4),
-            "f1": round(f1, 4),
-            "fpr": round(fpr, 4),
-            "fp": fp,
-            "constraints_met": bool(
-                rec >= min_recall and (max_fpr is None or fpr <= max_fpr)
-            ),
-        }
-        if best_fallback is None or (cand["f1"], -cand["fpr"]) > (
-            best_fallback["f1"], -best_fallback["fpr"]
-        ):
-            best_fallback = cand
-        if cand["constraints_met"]:
-            if best is None or (cand["f1"], -cand["fpr"]) > (best["f1"], -best["fpr"]):
-                best = cand
-
-    return best if best is not None else best_fallback  # type: ignore[return-value]

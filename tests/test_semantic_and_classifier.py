@@ -118,6 +118,19 @@ class TestFeatureAndClassifierUnit(unittest.TestCase):
             self.assertIn("model_type", pred["model_info"])
 
 
+    def test_training_rejects_malformed_or_non_finite_splits(self) -> None:
+        X = pd.DataFrame(np.zeros((8, len(FEATURE_COLUMNS))), columns=FEATURE_COLUMNS)
+        y = np.array([0, 1] * 4)
+        with self.assertRaisesRegex(ValueError, "both classes"):
+            train_and_evaluate_models(X, np.zeros(8), X, y, X, y, model_types=("logistic_regression",))
+        bad = X.copy()
+        bad.iloc[0, 0] = np.nan
+        with self.assertRaisesRegex(ValueError, "NaN or infinite"):
+            train_and_evaluate_models(bad, y, X, y, X, y, model_types=("logistic_regression",))
+        with self.assertRaisesRegex(ValueError, "same number of rows"):
+            train_and_evaluate_models(X, y[:-1], X, y, X, y, model_types=("logistic_regression",))
+
+
 class TestSBERTIntegration(unittest.TestCase):
     """Sentence-BERT embedding & semantic similarity integration tests."""
 
