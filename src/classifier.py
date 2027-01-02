@@ -153,9 +153,25 @@ def train_and_evaluate_models(
     X_va = _to_feature_array(X_val, feature_columns)
     X_te = _to_feature_array(X_test, feature_columns)
 
-    y_tr = np.asarray(y_train, dtype=int)
-    y_va = np.asarray(y_val, dtype=int)
-    y_te = np.asarray(y_test, dtype=int)
+    y_tr = np.asarray(y_train, dtype=int).reshape(-1)
+    y_va = np.asarray(y_val, dtype=int).reshape(-1)
+    y_te = np.asarray(y_test, dtype=int).reshape(-1)
+
+    # Fail early on malformed splits rather than producing misleading metrics.
+    if len(X_tr) != len(y_tr) or len(X_va) != len(y_va) or len(X_te) != len(y_te):
+        raise ValueError("Each feature split must have the same number of rows as its label split.")
+    if any(len(y) == 0 for y in (y_tr, y_va, y_te)):
+        raise ValueError("Train, validation, and test splits must all contain at least one row.")
+    if len(label_names) != 2 or len(set(label_names)) != 2:
+        raise ValueError("label_names must contain exactly two distinct class names in [0, 1] order.")
+    for split_name, values in (("train", y_tr), ("validation", y_va), ("test", y_te)):
+        if not np.isin(values, [0, 1]).all():
+            raise ValueError(f"{split_name} labels must be binary integers 0 or 1.")
+        if set(np.unique(values)) != {0, 1}:
+            raise ValueError(f"{split_name} split must contain both classes 0 and 1.")
+    for split_name, values in (("train", X_tr), ("validation", X_va), ("test", X_te)):
+        if not np.isfinite(values).all():
+            raise ValueError(f"{split_name} features contain NaN or infinite values.")
 
     # Fit LabelEncoder mapping string class names cleanly to [0, 1]
     label_encoder = LabelEncoder()
