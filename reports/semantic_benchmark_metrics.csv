@@ -1,0 +1,16 @@
+precision,recall,f1,tp,fp,fn,system,scope,threshold
+0.9444,0.7391,0.8293,17,1,6,"OLD (uncached, truncated)",all,0.5
+1.0,1.0,1.0,23,0,0,IMPROVED (auto chunk + cache),all,0.5
+1.0,0.7391,0.85,17,0,6,IMPROVED (mean pool + cache),all,0.5
+0.0,0.0,0.0,0,0,6,"OLD (uncached, truncated)",long_only,0.5
+1.0,1.0,1.0,6,0,0,IMPROVED (auto chunk + cache),long_only,0.5
+0.9333,0.6087,0.7368,14,1,9,"OLD (uncached, truncated)",all,0.6
+1.0,0.8696,0.9302,20,0,3,IMPROVED (auto chunk + cache),all,0.6
+1.0,0.6087,0.7568,14,0,9,IMPROVED (mean pool + cache),all,0.6
+0.0,0.0,0.0,0,0,6,"OLD (uncached, truncated)",long_only,0.6
+1.0,1.0,1.0,6,0,0,IMPROVED (auto chunk + cache),long_only,0.6
+1.0,0.4783,0.6471,11,0,12,"OLD (uncached, truncated)",all,0.65
+1.0,0.7391,0.85,17,0,6,IMPROVED (auto chunk + cache),all,0.65
+1.0,0.4783,0.6471,11,0,12,IMPROVED (mean pool + cache),all,0.65
+0.0,0.0,0.0,0,0,6,"OLD (uncached, truncated)",long_only,0.65
+1.0,1.0,1.0,6,0,0,IMPROVED (auto chunk + cache),long_only,0.65

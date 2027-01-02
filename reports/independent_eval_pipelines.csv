@@ -1,0 +1,4 @@
+accuracy,precision,recall,f1,macro_f1,weighted_f1,tn,fp,fn,tp,fpr,fnr,confusion_matrix,hard_neg_fp,hard_neg_total,hard_neg_fpr,pipeline,retrieval_recall@1,retrieval_recall@5,candidate_reduction_ratio,candidate_reduction_pct,avg_candidates,processing_time_sec
+0.6786,0.8889,0.5,0.64,0.6748,0.6699,22,2,16,16,0.0833,0.5,"[[22, 2], [16, 16]]",1,16,0.0625,Original (Legacy LSH + v1 Prod),0.5,0.5,0.8485,84.85,33.04,4.079
+0.7679,0.913,0.6562,0.7636,0.7678,0.7672,22,2,11,21,0.0833,0.3438,"[[22, 2], [11, 21]]",1,16,0.0625,Improved (Hybrid + v1 Prod),1.0,1.0,0.9912,99.12,1.91,0.375
+0.9821,1.0,0.9688,0.9841,0.9819,0.9822,24,0,1,31,0.0,0.0312,"[[24, 0], [1, 31]]",0,16,0.0,Improved (Hybrid + v2 Cand.),1.0,1.0,0.9912,99.12,1.91,0.772

@@ -1,0 +1,7 @@
+category,count,min,median,mean,max
+exact_plagiarism,8,1.0,1.0,1.0,1.0
+light_paraphrasing,8,0.8168,0.8872,0.8774,0.9476
+moderate_paraphrasing,8,0.5374,0.6502,0.6352,0.7075
+heavy_paraphrasing,8,0.4673,0.527,0.5503,0.6894
+original_writing,8,-0.1529,0.0604,0.0378,0.1363
+hard_negative,16,0.0704,0.3498,0.3032,0.4728

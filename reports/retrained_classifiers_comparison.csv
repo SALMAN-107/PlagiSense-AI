@@ -1,0 +1,7 @@
+classifier,version,model_type,threshold,accuracy,precision,recall,f1,macro_f1,roc_auc,tn,fp,fn,tp,confusion_matrix,fpr,fnr,hard_neg_fp,hard_neg_total,hard_neg_fpr
+plagiarism_classifier,v1_original_prod,logistic_regression,0.5,0.8182,0.7778,0.7,0.7368,0.799,0.9314,31,4,6,14,"[[31, 4], [6, 14]]",0.1143,0.3,4,30,0.1333
+plagiarism_classifier,v2_candidate_thr_0.50,svm,0.5,0.9091,0.8261,0.95,0.8837,0.9045,0.9914,31,4,1,19,"[[31, 4], [1, 19]]",0.1143,0.05,4,30,0.1333
+plagiarism_classifier,v2_candidate_val_tuned,svm,0.515,0.9091,0.8261,0.95,0.8837,0.9045,0.9914,31,4,1,19,"[[31, 4], [1, 19]]",0.1143,0.05,4,30,0.1333
+paraphrase_classifier,v1_original_prod,svm,0.5,0.5273,0.3846,0.5,0.4348,0.5143,0.6257,19,16,10,10,"[[19, 16], [10, 10]]",0.4571,0.5,11,30,0.3667
+paraphrase_classifier,v2_candidate_thr_0.50,svm,0.5,0.9091,0.8261,0.95,0.8837,0.9045,0.9914,31,4,1,19,"[[31, 4], [1, 19]]",0.1143,0.05,4,30,0.1333
+paraphrase_classifier,v2_candidate_val_tuned,svm,0.515,0.9091,0.8261,0.95,0.8837,0.9045,0.9914,31,4,1,19,"[[31, 4], [1, 19]]",0.1143,0.05,4,30,0.1333

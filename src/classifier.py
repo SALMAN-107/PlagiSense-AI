@@ -440,3 +440,59 @@ def predict_similarity_type(
     if single_input:
         return outputs[0]
     return outputs
+
+
+def find_optimal_threshold(
+    y_true: Sequence[int] | np.ndarray,
+    y_prob: Sequence[float] | np.ndarray,
+    *,
+    max_fpr: float | None = None,
+    min_recall: float = 0.0,
+    thresholds: Sequence[float] | np.ndarray | None = None,
+) -> dict[str, Any]:
+    """Select a calibrated probability threshold on validation data to manage FPR vs recall.
+
+    Addresses high FPR observed on hard negatives (e.g., MRPC SVM 39.3% FPR at 0.50 cutoff)
+    without retraining or overwriting saved model bundles.
+    """
+    yt = np.asarray(y_true, dtype=int)
+    yp = np.asarray(y_prob, dtype=float)
+    if yt.shape != yp.shape or yt.size == 0:
+        raise ValueError("y_true and y_prob must be non-empty arrays with equal shape.")
+    grid = (
+        np.linspace(0.05, 0.95, 181)
+        if thresholds is None
+        else np.asarray(thresholds, dtype=float)
+    )
+
+    best: dict[str, Any] | None = None
+    best_fallback: dict[str, Any] | None = None
+    neg_total = max(int(np.sum(yt == 0)), 1)
+
+    for thr in grid:
+        preds = (yp >= thr).astype(int)
+        prec = float(precision_score(yt, preds, zero_division=0))
+        rec = float(recall_score(yt, preds, zero_division=0))
+        f1 = float(f1_score(yt, preds, zero_division=0))
+        fp = int(np.sum((preds == 1) & (yt == 0)))
+        fpr = fp / neg_total
+        cand = {
+            "threshold": round(float(thr), 4),
+            "precision": round(prec, 4),
+            "recall": round(rec, 4),
+            "f1": round(f1, 4),
+            "fpr": round(fpr, 4),
+            "fp": fp,
+            "constraints_met": bool(
+                rec >= min_recall and (max_fpr is None or fpr <= max_fpr)
+            ),
+        }
+        if best_fallback is None or (cand["f1"], -cand["fpr"]) > (
+            best_fallback["f1"], -best_fallback["fpr"]
+        ):
+            best_fallback = cand
+        if cand["constraints_met"]:
+            if best is None or (cand["f1"], -cand["fpr"]) > (best["f1"], -best["fpr"]):
+                best = cand
+
+    return best if best is not None else best_fallback  # type: ignore[return-value]

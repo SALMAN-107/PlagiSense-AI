@@ -1,0 +1,19 @@
+pipeline,category,flagged_rate
+Original (Legacy LSH + v1 Prod),exact_plagiarism,1.0
+Original (Legacy LSH + v1 Prod),hard_negative,0.0625
+Original (Legacy LSH + v1 Prod),heavy_paraphrasing,0.0
+Original (Legacy LSH + v1 Prod),light_paraphrasing,1.0
+Original (Legacy LSH + v1 Prod),moderate_paraphrasing,0.0
+Original (Legacy LSH + v1 Prod),original_writing,0.125
+Improved (Hybrid + v1 Prod),exact_plagiarism,1.0
+Improved (Hybrid + v1 Prod),hard_negative,0.0625
+Improved (Hybrid + v1 Prod),heavy_paraphrasing,0.125
+Improved (Hybrid + v1 Prod),light_paraphrasing,1.0
+Improved (Hybrid + v1 Prod),moderate_paraphrasing,0.5
+Improved (Hybrid + v1 Prod),original_writing,0.125
+Improved (Hybrid + v2 Cand.),exact_plagiarism,1.0
+Improved (Hybrid + v2 Cand.),hard_negative,0.0
+Improved (Hybrid + v2 Cand.),heavy_paraphrasing,0.875
+Improved (Hybrid + v2 Cand.),light_paraphrasing,1.0
+Improved (Hybrid + v2 Cand.),moderate_paraphrasing,1.0
+Improved (Hybrid + v2 Cand.),original_writing,0.0

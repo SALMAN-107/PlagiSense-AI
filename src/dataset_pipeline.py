@@ -369,14 +369,26 @@ def build_pan_plagiarism_pairs(
     ann_df: pd.DataFrame,
     include_crosslingual: bool = False,
     neg_to_pos_ratio: float = 1.0,
+    hard_negative_ratio: float = 0.35,
+    max_hard_neg_word_ngram: float = 0.55,
+    max_hard_neg_tfidf: float = 0.72,
+    min_hard_neg_tfidf: float = 0.18,
     random_state: int = 42,
 ) -> tuple[pd.DataFrame, pd.DataFrame]:
-    """Extract verified PAN-PC-11 passage pairs and construct balanced negative pairs.
+    """Extract verified PAN-PC-11 passage pairs and construct balanced hard + easy negatives.
+
+    Fixes the easy-random-negative weakness by reserving `hard_negative_ratio` (default 0.35)
+    of negative pairs for **in-pool lexical hard negatives** (high TF-IDF shared terminology
+    across unrelated verified documents in the same disjoint pool, strictly guarded against
+    exact/near-verbatim contamination). Set `hard_negative_ratio=0.0` for legacy random-only
+    sampling.
 
     Returns:
         mono_df: Monolingual English (en -> en) plagiarism + negative pairs.
         cross_df: Cross-lingual translation (es/de -> en) positive passages with available sources.
     """
+    if not (0.0 <= hard_negative_ratio <= 1.0):
+        raise ValueError(f"hard_negative_ratio must lie in [0, 1], got {hard_negative_ratio}")
     rng = np.random.default_rng(random_state)
 
     src_paths = (
@@ -579,13 +591,125 @@ def build_pan_plagiarism_pairs(
         if not srcs_p or (not clean_p and not plag_p):
             continue
 
+        hard_target_p = int(round(target_p * hard_negative_ratio))
         collected_p = 0
+        collected_hard_p = 0
+
+        # Pass A: Mine in-pool lexical hard negatives (shared terminology/topic, NOT copied)
+        # strictly within pool p so train/val/test components can never bridge.
+        if hard_target_p > 0 and len(srcs_p) >= 2 and (clean_p or plag_p):
+            from src.exact_matching import find_exact_match
+            from src.semantic_detection import compute_word_ngram_similarity
+            from src.similarity import build_tfidf_index
+
+            # Build a bounded candidate passage bank per pool for fast sparse TF-IDF matching
+            bank_items: list[dict[str, Any]] = []
+            max_src_bank = min(len(srcs_p), max(hard_target_p * 3, 60))
+            sampled_srcs = rng.choice(srcs_p, size=max_src_bank, replace=False).tolist()
+            for s_idx, s_doc in enumerate(sampled_srcs):
+                stxt = _get_text(s_doc, src_paths)
+                tlen = int(rng.choice(pos_lengths))
+                tlen = max(150, min(tlen, len(stxt) // 2))
+                if tlen < 150 or len(stxt) <= tlen:
+                    continue
+                so = int(rng.integers(0, len(stxt) - tlen))
+                frag = stxt[so : so + tlen]
+                if len(frag.strip()) < 100:
+                    continue
+                bank_items.append(
+                    {"id": f"src_{p}_{s_idx}", "doc_id": s_doc, "offset": so, "length": tlen, "text": frag}
+                )
+
+            if len(bank_items) >= 2:
+                tfidf_bank = build_tfidf_index({it["id"]: it["text"] for it in bank_items})
+                bank_by_id = {it["id"]: it for it in bank_items}
+                attempts_h = 0
+                max_attempts_h = max(hard_target_p * 20, 200)
+                while collected_hard_p < hard_target_p and attempts_h < max_attempts_h:
+                    attempts_h += 1
+                    use_clean_h = bool(clean_p) and (collected_hard_p % 2 == 0 or not plag_p)
+                    susp_id = (clean_p if use_clean_h else plag_p)[
+                        int(rng.integers(0, len(clean_p if use_clean_h else plag_p)))
+                    ]
+                    susp_txt = _get_text(susp_id, susp_paths)
+                    tlen = int(rng.choice(pos_lengths))
+                    tlen = max(150, min(tlen, len(susp_txt) // 2))
+                    if tlen < 150 or len(susp_txt) <= tlen:
+                        continue
+                    to = int(rng.integers(0, len(susp_txt) - tlen))
+                    if not use_clean_h and _intervals_overlap(to, tlen, susp_occupied[susp_id]):
+                        continue
+                    passage_susp = susp_txt[to : to + tlen]
+                    if len(passage_susp.strip()) < 100:
+                        continue
+
+                    tf_hits = tfidf_bank.query(
+                        passage_susp,
+                        top_k=5,
+                        min_similarity=min_hard_neg_tfidf,
+                    )
+                    for hit in tf_hits:
+                        b_item = bank_by_id[str(hit["doc_id"])]
+                        src_id = b_item["doc_id"]
+                        so = int(b_item["offset"])
+                        slen = int(b_item["length"])
+                        if (susp_id, src_id) in plag_pairs_all or susp_id == src_id:
+                            continue
+                        key = (src_id, susp_id, so, to)
+                        if key in seen_neg_pairs:
+                            continue
+                        tf_sim = float(hit["tfidf_cosine_similarity"])
+                        if tf_sim >= max_hard_neg_tfidf:
+                            continue
+                        passage_src = b_item["text"]
+                        wng_sim = float(compute_word_ngram_similarity(passage_src, passage_susp, n=2))
+                        if wng_sim >= max_hard_neg_word_ngram:
+                            continue
+                        if find_exact_match(passage_src, passage_susp, min_substring_words=8)["is_exact_match"]:
+                            continue
+
+                        seen_neg_pairs.add(key)
+                        neg_idx = len(neg_rows)
+                        collected_hard_p += 1
+                        collected_p += 1
+                        neg_rows.append(
+                            {
+                                "pair_id": f"pan_neg_{neg_idx:05d}",
+                                "dataset_source": "pan_pc_11",
+                                "task_type": "plagiarism_detection",
+                                "label": 0,
+                                "label_name": "non_plagiarism",
+                                "fine_label": "negative_hard_lexical",
+                                "text_a": passage_src,
+                                "text_b": passage_susp,
+                                "source_doc_id": src_id,
+                                "candidate_doc_id": susp_id,
+                                "source_offset": so,
+                                "source_length": slen,
+                                "suspicious_offset": to,
+                                "suspicious_length": tlen,
+                                "source_language": "en",
+                                "candidate_language": "en",
+                                "obfuscation": "none",
+                                "metadata_json": (
+                                    f'{{"sampling_strategy": "negative_hard_lexical", '
+                                    f'"doc_pool": {p}, '
+                                    f'"tfidf_cosine_similarity": {tf_sim:.4f}, '
+                                    f'"word_ngram_similarity": {wng_sim:.4f}, '
+                                    f'"review_required": true}}'
+                                ),
+                            }
+                        )
+                        break
+
+        # Pass B: Fill remaining negative quota with clean / non-overlapping random negatives
         attempts = 0
-        max_attempts = max(target_p * 30, 500)
-        # Prefer pairing clean suspicious docs with unused sources in pool p to avoid giant clusters
+        max_attempts = max((target_p - collected_p) * 30, 500)
+        rem_target = target_p - collected_p
+        rem_collected = 0
         while collected_p < target_p and attempts < max_attempts:
             attempts += 1
-            use_clean = collected_p < (target_p // 2) or not plag_p
+            use_clean = rem_collected < (rem_target // 2) or not plag_p
             cand_pool = clean_p if use_clean else plag_p
             susp_id = cand_pool[int(rng.integers(0, len(cand_pool)))]
             src_id = srcs_p[int(rng.integers(0, len(srcs_p)))]
@@ -617,6 +741,7 @@ def build_pan_plagiarism_pairs(
             seen_neg_pairs.add(key)
             neg_idx = len(neg_rows)
             collected_p += 1
+            rem_collected += 1
             neg_type = "negative_clean_doc" if use_clean else "negative_nonoverlap_span"
             neg_rows.append(
                 {
@@ -1035,3 +1160,233 @@ def summarize_dataset_splits(
                 }
             )
     return pd.DataFrame(rows)
+
+
+def filter_unreliable_webis_rejected(
+    webis_df: pd.DataFrame,
+    *,
+    min_chars: int = 20,
+    min_words: int = 4,
+    near_verbatim_word_ngram: float = 0.55,
+    exact_span_words: int = 8,
+) -> tuple[pd.DataFrame, pd.DataFrame, dict[str, int]]:
+    """Audit Webis-CPC-11 `rejected_paraphrase` rows and quarantine unreliable attempts.
+
+    Solves Weakness #2: Raw Webis-CPC-11 `label=0` rows (`Paraphrase: No`) mix:
+    - `spam_or_too_short`: blank/short/repetitive MTurk junk entries.
+    - `near_verbatim_failed_attempt`: near-copies where workers failed to paraphrase.
+    - `low_overlap_rejected`: genuinely divergent rejected attempts.
+
+    Accepted rows preserve all original labels/text and carry explicit provenance flags
+    (`reliable_for_plagiarism_negative = False` on all Webis `label=0` rows so rejected
+    MTurk attempts can never silently contaminate plagiarism negatives).
+
+    Returns `(cleaned_df, quarantined_df, audit_stats)`.
+    """
+    from src.exact_matching import find_exact_match
+    from src.semantic_detection import compute_word_ngram_similarity
+
+    kept_rows: list[dict[str, Any]] = []
+    quarantined_rows: list[dict[str, Any]] = []
+    audit: dict[str, int] = {
+        "input_rows": int(len(webis_df)),
+        "accepted_paraphrases_kept": 0,
+        "rejected_low_overlap_kept": 0,
+        "quarantined_spam_or_short": 0,
+        "quarantined_near_verbatim": 0,
+    }
+
+    for row in webis_df.to_dict(orient="records"):
+        lbl = int(row.get("label", 0))
+        fine = str(row.get("fine_label", "")).strip().lower()
+        row["reliable_for_plagiarism_negative"] = False
+
+        if lbl == 1 or fine == "accepted_paraphrase":
+            row["webis_rejection_subtype"] = "not_applicable"
+            kept_rows.append(row)
+            audit["accepted_paraphrases_kept"] += 1
+            continue
+
+        ta = normalize_text(row.get("text_a", ""))
+        tb = normalize_text(row.get("text_b", ""))
+        words_a = ta.split()
+        words_b = tb.split()
+        unique_ratio_b = (len({w.casefold() for w in words_b}) / len(words_b)) if words_b else 0.0
+
+        if (
+            len(ta) < min_chars
+            or len(tb) < min_chars
+            or len(words_a) < min_words
+            or len(words_b) < min_words
+            or (len(words_b) >= 6 and unique_ratio_b < 0.30)
+        ):
+            row["webis_rejection_subtype"] = "spam_or_too_short"
+            quarantined_rows.append(row)
+            audit["quarantined_spam_or_short"] += 1
+            continue
+
+        wng = float(compute_word_ngram_similarity(ta, tb, n=2))
+        is_exact = ta.casefold() == tb.casefold() or find_exact_match(
+            ta, tb, min_substring_words=exact_span_words
+        )["is_exact_match"]
+        if is_exact or wng >= near_verbatim_word_ngram:
+            row["webis_rejection_subtype"] = "near_verbatim_failed_attempt"
+            quarantined_rows.append(row)
+            audit["quarantined_near_verbatim"] += 1
+            continue
+
+        row["webis_rejection_subtype"] = "low_overlap_rejected"
+        kept_rows.append(row)
+        audit["rejected_low_overlap_kept"] += 1
+
+    audit["final_kept_rows"] = len(kept_rows)
+    audit["total_quarantined"] = len(quarantined_rows)
+    return pd.DataFrame(kept_rows), pd.DataFrame(quarantined_rows), audit
+
+
+def build_plagiarism_training_with_mrpc_hard_negatives(
+    pan_df: pd.DataFrame,
+    mrpc_df: pd.DataFrame,
+    *,
+    hard_negative_fraction: float = 0.25,
+    max_word_ngram_for_negative: float = 0.55,
+    max_tfidf_for_negative: float = 0.72,
+    random_state: int = 42,
+) -> tuple[pd.DataFrame, dict[str, Any]]:
+    """Integrate validated MRPC `mrpc_non_paraphrase` hard negatives into plagiarism splits.
+
+    Solves Weakness #3: Brings human-annotated same-event/different-fact MRPC negatives
+    into the plagiarism training/evaluation pipeline with strict safeguards:
+    - Preserves original provenance (`dataset_source="mrpc"`, `fine_label="mrpc_non_paraphrase_hard_negative"`,
+      `metadata_json` records `original_task_type="paraphrase_identification"` and `is_plagiarism_label_source=false`).
+    - Never uses MRPC `label=1` paraphrases as plagiarism.
+    - Rejects any MRPC `label=0` row failing anti-contamination guards (exact span >= 8 words,
+      word n-gram >= 0.55, TF-IDF >= 0.72).
+    - Respects connected-component group boundaries and verifies **zero cross-split leakage**
+      across `train/val/test`.
+
+    Defaults to `hard_negative_fraction=0.25` (the measured precision/recall/FPR sweet spot).
+    """
+    if not (0.0 <= hard_negative_fraction <= 1.0):
+        raise ValueError(f"hard_negative_fraction must lie in [0, 1], got {hard_negative_fraction}")
+
+    from src.hard_negative_pipeline import (
+        HardNegativeConfig,
+        extract_mrpc_hard_negatives,
+    )
+
+    hn_cfg = HardNegativeConfig(
+        max_word_ngram_for_negative=max_word_ngram_for_negative,
+        max_tfidf_for_negative=max_tfidf_for_negative,
+        random_state=random_state,
+    )
+    accepted_mrpc, rejected_mrpc = extract_mrpc_hard_negatives(mrpc_df, config=hn_cfg)
+
+    pan_clean = pan_df.copy()
+    if "split" not in pan_clean.columns or pan_clean["split"].isna().any():
+        pan_clean = assign_connected_component_groups(pan_clean, "pan")
+        pan_clean = split_by_group_stratified(pan_clean, random_state=random_state)
+
+    if accepted_mrpc.empty or hard_negative_fraction == 0.0:
+        out = enforce_standard_schema(pan_clean)
+        leak = verify_no_leakage(out)
+        return out, {
+            "mrpc_candidates_accepted": int(len(accepted_mrpc)),
+            "mrpc_candidates_rejected": int(len(rejected_mrpc)),
+            "mrpc_added_total": 0,
+            "leakage_checks": leak,
+        }
+
+    # Build MRPC connected components separately so MRPC groups stay atomic
+    mrpc_rows: list[dict[str, Any]] = []
+    for row in accepted_mrpc.itertuples(index=False):
+        norm_a = str(row.text_a_norm)
+        norm_b = str(row.text_b_norm)
+        len_a_c = len(norm_a)
+        len_b_c = len(norm_b)
+        len_a_w = len(norm_a.split())
+        len_b_w = len(norm_b.split())
+        mrpc_rows.append(
+            {
+                "pair_id": str(row.pair_id),
+                "dataset_source": "mrpc",
+                "task_type": "plagiarism_detection",
+                "label": 0,
+                "label_name": "non_plagiarism",
+                "fine_label": "mrpc_non_paraphrase_hard_negative",
+                "text_a": str(row.text_a),
+                "text_b": str(row.text_b),
+                "text_a_norm": norm_a,
+                "text_b_norm": norm_b,
+                "source_doc_id": str(row.source_doc_id),
+                "candidate_doc_id": str(row.candidate_doc_id),
+                "source_offset": np.nan,
+                "source_length": np.nan,
+                "suspicious_offset": np.nan,
+                "suspicious_length": np.nan,
+                "source_language": "en",
+                "candidate_language": "en",
+                "obfuscation": "newswire_edit",
+                "metadata_json": (
+                    f'{{"original_task_type": "paraphrase_identification", '
+                    f'"original_fine_label": "{row.original_fine_label}", '
+                    f'"hard_negative_subtype": "{row.subtype}", '
+                    f'"label_origin": "{row.label_origin}", '
+                    f'"word_ngram_similarity": {float(row.word_ngram_similarity):.4f}, '
+                    f'"tfidf_cosine_similarity": {float(row.tfidf_cosine_similarity):.4f}}}'
+                ),
+                "len_a_chars": len_a_c,
+                "len_b_chars": len_b_c,
+                "len_a_words": len_a_w,
+                "len_b_words": len_b_w,
+                "length_ratio": round(len_b_c / len_a_c, 4) if len_a_c > 0 else 0.0,
+                "group_id": "",
+                "split": "",
+            }
+        )
+
+    mrpc_std = pd.DataFrame(mrpc_rows)
+    mrpc_std = assign_connected_component_groups(mrpc_std, "mrpc_hn")
+
+    # Sample up to hard_negative_fraction of PAN negatives by whole MRPC groups
+    pan_neg_count = int((pan_clean["label"] == 0).sum())
+    target_hn = int(round(pan_neg_count * hard_negative_fraction))
+    rng = np.random.default_rng(random_state)
+    all_groups = list(mrpc_std["group_id"].unique())
+    rng.shuffle(all_groups)
+
+    chosen_groups: list[str] = []
+    running = 0
+    grp_sizes = mrpc_std.groupby("group_id").size().to_dict()
+    for gid in all_groups:
+        if running >= target_hn and chosen_groups:
+            break
+        chosen_groups.append(gid)
+        running += int(grp_sizes[gid])
+
+    mrpc_selected = mrpc_std[mrpc_std["group_id"].isin(chosen_groups)].copy()
+    mrpc_selected = split_by_group_stratified(
+        mrpc_selected, train_ratio=0.70, val_ratio=0.15, test_ratio=0.15, random_state=random_state
+    )
+
+    combined = pd.concat(
+        [enforce_standard_schema(pan_clean), enforce_standard_schema(mrpc_selected)],
+        ignore_index=True,
+    )
+    # Final defense: re-verify zero cross-split leakage across combined dataframe
+    leakage = verify_no_leakage(combined, check_doc_ids=True)
+    if sum(leakage.values()) > 0:
+        # Fallback: re-group and re-split jointly if any text happened to collide across corpora
+        combined = assign_connected_component_groups(combined, "plag_hn")
+        combined = split_by_group_stratified(combined, random_state=random_state)
+        combined = enforce_standard_schema(combined)
+        leakage = verify_no_leakage(combined, check_doc_ids=True)
+
+    return combined, {
+        "mrpc_candidates_accepted": int(len(accepted_mrpc)),
+        "mrpc_candidates_rejected": int(len(rejected_mrpc)),
+        "mrpc_added_total": int(len(mrpc_selected)),
+        "mrpc_added_by_split": mrpc_selected["split"].value_counts().to_dict(),
+        "total_combined_rows": int(len(combined)),
+        "leakage_checks": leakage,
+    }

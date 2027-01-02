@@ -217,6 +217,7 @@ def build_lsh_index(
     lowercase: bool = True,
     strip_punctuation: bool = True,
     store_shingles: bool = True,
+    skip_empty_shingles: bool = True,
     weights: tuple[float, float] = (0.5, 0.5),
     id_col: str | None = None,
     text_col: str | None = None,
@@ -232,6 +233,8 @@ def build_lsh_index(
         lowercase: Whether to lowercase tokens before shingling.
         strip_punctuation: Whether to tokenize with `\\w+` (strips punctuation).
         store_shingles: Retain shingle sets in the bundle for downstream exact checks.
+        skip_empty_shingles: Avoid inserting empty shingle sets into LSH buckets
+            (prevents short/empty texts from colliding with each other at 1.0 similarity).
         weights: False-positive / false-negative trade-off weights for `MinHashLSH`.
     """
     if not (0.0 < threshold < 1.0):
@@ -252,7 +255,8 @@ def build_lsh_index(
             text, k=k, lowercase=lowercase, strip_punctuation=strip_punctuation
         )
         mh = generate_minhash_from_shingles(sh, num_perm=num_perm)
-        lsh.insert(doc_id, mh)
+        if sh or not skip_empty_shingles:
+            lsh.insert(doc_id, mh)
         minhashes[doc_id] = mh
         if store_shingles:
             shingles_map[doc_id] = sh
@@ -281,19 +285,28 @@ def retrieve_candidates(
     k: int = 2,
     lowercase: bool = True,
     strip_punctuation: bool = True,
+    query_shingles: set[str] | None = None,
 ) -> list[dict[str, Any]]:
-    """Query an LSH index and return structured candidate document IDs with similarity estimates."""
+    """Query an LSH index and return deduplicated candidate document IDs with estimates."""
     if isinstance(lsh_index, LSHIndexBundle):
-        query_shingles = generate_shingles(
-            text,
-            k=lsh_index.k,
-            lowercase=lsh_index.lowercase,
-            strip_punctuation=lsh_index.strip_punctuation,
+        q_shingles = (
+            query_shingles
+            if query_shingles is not None
+            else generate_shingles(
+                text,
+                k=lsh_index.k,
+                lowercase=lsh_index.lowercase,
+                strip_punctuation=lsh_index.strip_punctuation,
+            )
         )
+        if not q_shingles:
+            return []
         query_mh = generate_minhash_from_shingles(
-            query_shingles, num_perm=lsh_index.num_perm
+            q_shingles, num_perm=lsh_index.num_perm
         )
-        raw_hits = [str(doc_id) for doc_id in lsh_index.lsh.query(query_mh)]
+        raw_hits = list(
+            dict.fromkeys(str(doc_id) for doc_id in lsh_index.lsh.query(query_mh))
+        )
         results: list[dict[str, Any]] = []
         for doc_id in raw_hits:
             ref_mh = lsh_index.minhashes.get(doc_id)
@@ -308,20 +321,26 @@ def retrieve_candidates(
             }
             if include_exact_jaccard and doc_id in lsh_index.shingles:
                 item["exact_jaccard"] = round(
-                    exact_jaccard(query_shingles, lsh_index.shingles[doc_id]), 6
+                    exact_jaccard(q_shingles, lsh_index.shingles[doc_id]), 6
                 )
             results.append(item)
         results.sort(key=lambda r: (-r["estimated_jaccard"], r["doc_id"]))
     elif isinstance(lsh_index, MinHashLSH):
-        num_perm = int(getattr(lsh_index, "h", 128))
-        query_mh = generate_minhash(
-            text,
-            num_perm=num_perm,
-            k=k,
-            lowercase=lowercase,
-            strip_punctuation=strip_punctuation,
+        q_shingles = (
+            query_shingles
+            if query_shingles is not None
+            else generate_shingles(
+                text,
+                k=k,
+                lowercase=lowercase,
+                strip_punctuation=strip_punctuation,
+            )
         )
-        raw_hits = [str(doc_id) for doc_id in lsh_index.query(query_mh)]
+        if not q_shingles:
+            return []
+        num_perm = int(getattr(lsh_index, "h", 128))
+        query_mh = generate_minhash_from_shingles(q_shingles, num_perm=num_perm)
+        raw_hits = list(dict.fromkeys(str(doc_id) for doc_id in lsh_index.query(query_mh)))
         results = [
             {
                 "doc_id": doc_id,

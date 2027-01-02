@@ -1,0 +1,3 @@
+system,pass1_ms,pass2_repeat_ms,repeat_speedup_x,current_mem_mib,peak_mem_mib
+"OLD (uncached, truncated)",2493.89,2030.26,1.23,0.017,0.509
+IMPROVED (auto chunk + cache),499.51,74.72,27.2,0.205,0.96
