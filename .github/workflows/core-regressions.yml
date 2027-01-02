@@ -32,6 +32,7 @@ jobs:
           python -m unittest discover -s tests -p "test_preprocessing_regressions.py" -v
           python -m unittest discover -s tests -p "test_report_highlighting.py" -v
           python -m unittest discover -s tests -p "test_database_history_regressions.py" -v
+          python -m unittest discover -s tests -p "test_history_deletion.py" -v
           python -m unittest discover -s tests -p "test_dataset_lfs_regression.py" -v
           python -m unittest discover -s tests -p "test_hybrid_retrieval_regression.py" -v
           python -m unittest discover -s tests -p "test_dataset_pipeline.py" -v

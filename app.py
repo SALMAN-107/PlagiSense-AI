@@ -11,6 +11,8 @@ import pandas as pd
 import streamlit as st
 
 from database.database import (
+    clear_analysis_history,
+    delete_analysis,
     delete_reference_document,
     get_analysis_details,
     get_analysis_history,
@@ -770,6 +772,31 @@ with references_tab:
         st.info("No matching reference documents found.")
 
 with history_tab:
+    if history_total:
+        with st.container(horizontal=True, vertical_alignment="center"):
+            st.caption(f"{history_total} saved analysis record(s)")
+            with st.popover("Clear all history", icon=":material/delete_sweep:"):
+                st.warning(
+                    "This permanently deletes all analysis history and sentence-level "
+                    "results. Reference documents and model files will not be affected."
+                )
+                if st.button(
+                    "Confirm clear all history",
+                    type="primary",
+                    key="confirm_clear_analysis_history",
+                ):
+                    try:
+                        deleted_count = clear_analysis_history()
+                    except sqlite3.Error:
+                        st.error(
+                            "History could not be cleared because the database operation failed. "
+                            "No partial deletion was committed."
+                        )
+                    else:
+                        st.session_state.pop("history_table", None)
+                        st.success(f"Deleted {deleted_count} analysis record(s).")
+                        st.rerun()
+
     if history:
         st.caption(
             f"Showing the {len(history)} most recent analyses out of {history_total} total."
@@ -824,5 +851,29 @@ with history_tab:
                 hide_index=True,
                 alt="Sentence-level results for the selected analysis",
             )
+            with st.popover("Delete this analysis", icon=":material/delete:"):
+                st.warning(
+                    f"Delete analysis #{selected_history_id} and its stored result rows? "
+                    "This action cannot be undone."
+                )
+                if st.button(
+                    "Confirm delete analysis",
+                    type="primary",
+                    key=f"confirm_delete_analysis_{selected_history_id}",
+                ):
+                    try:
+                        deleted = delete_analysis(selected_history_id)
+                    except sqlite3.Error:
+                        st.error(
+                            "This analysis could not be deleted because the database "
+                            "operation failed. No partial deletion was committed."
+                        )
+                    else:
+                        st.session_state.pop("history_table", None)
+                        if deleted:
+                            st.success("Analysis and associated results deleted.")
+                        else:
+                            st.info("This analysis was already deleted or no longer exists.")
+                        st.rerun()
     else:
         st.info("Completed analyses will appear here.")
