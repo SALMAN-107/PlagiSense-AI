@@ -24,7 +24,7 @@ jobs:
       - name: Install focused test dependency
         run: |
           python -m pip install --upgrade pip
-          python -m pip install pandas==2.3.3 reportlab==4.4.4 scikit-learn==1.7.2 datasketch==1.6.5
+          python -m pip install pandas==2.3.3 reportlab==4.4.4 scikit-learn==1.9.1 datasketch==1.6.5
       - name: Compile application modules
         run: python -m compileall -q app.py src database reports
       - name: Run core regression tests
