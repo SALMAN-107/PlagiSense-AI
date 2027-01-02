@@ -24,11 +24,18 @@ def _database_path(db_path: str | Path | None) -> Path:
     return Path(db_path) if db_path is not None else DEFAULT_DATABASE_PATH
 
 
+def _connect(db_path: str | Path | None) -> sqlite3.Connection:
+    """Open SQLite with referential integrity enforced for this connection."""
+    connection = sqlite3.connect(_database_path(db_path))
+    connection.execute("PRAGMA foreign_keys = ON")
+    return connection
+
+
 def initialize_database(db_path: str | Path | None = None) -> None:
     """Create the database tables if they do not already exist."""
     path = _database_path(db_path)
     path.parent.mkdir(parents=True, exist_ok=True)
-    with closing(sqlite3.connect(path)) as connection, connection:
+    with closing(_connect(path)) as connection, connection:
         connection.executescript(
             """
             CREATE TABLE IF NOT EXISTS reference_documents (
@@ -88,7 +95,7 @@ def save_reference_document(
     content_hash = hashlib.sha256(content.encode("utf-8")).hexdigest()
     document_id = uuid.uuid4().hex
     timestamp = datetime.now(timezone.utc).isoformat()
-    with closing(sqlite3.connect(_database_path(db_path))) as connection, connection:
+    with closing(_connect(db_path)) as connection, connection:
         connection.execute(
             """
             INSERT OR IGNORE INTO reference_documents
@@ -119,7 +126,7 @@ def get_reference_documents(
 ) -> list[dict[str, Any]]:
     """Return reference documents including their text for in-memory analysis."""
     initialize_database(db_path)
-    with closing(sqlite3.connect(_database_path(db_path))) as connection, connection:
+    with closing(_connect(db_path)) as connection, connection:
         connection.row_factory = sqlite3.Row
         rows = connection.execute(
             """
@@ -136,7 +143,7 @@ def delete_reference_document(
 ) -> bool:
     """Delete one reference record by ID."""
     initialize_database(db_path)
-    with closing(sqlite3.connect(_database_path(db_path))) as connection, connection:
+    with closing(_connect(db_path)) as connection, connection:
         cursor = connection.execute(
             "DELETE FROM reference_documents WHERE id = ?", (document_id,)
         )
@@ -164,7 +171,7 @@ def save_analysis(
         else None
     )
     retained_text = essay_text if retain_content else None
-    with closing(sqlite3.connect(_database_path(db_path))) as connection, connection:
+    with closing(_connect(db_path)) as connection, connection:
         cursor = connection.execute(
             """
             INSERT INTO analysis_history (
@@ -226,7 +233,7 @@ def get_analysis_history(
 ) -> list[dict[str, Any]]:
     """Return recent analysis metadata without essay contents."""
     initialize_database(db_path)
-    with closing(sqlite3.connect(_database_path(db_path))) as connection, connection:
+    with closing(_connect(db_path)) as connection, connection:
         connection.row_factory = sqlite3.Row
         rows = connection.execute(
             """
@@ -244,9 +251,35 @@ def get_analysis_history(
 def get_analysis_count(db_path: str | Path | None = None) -> int:
     """Return the total number of saved analyses, independent of history page size."""
     initialize_database(db_path)
-    with closing(sqlite3.connect(_database_path(db_path))) as connection:
+    with closing(_connect(db_path)) as connection:
         row = connection.execute("SELECT COUNT(*) FROM analysis_history").fetchone()
     return int(row[0]) if row else 0
+
+
+def delete_analysis(
+    analysis_id: int,
+    db_path: str | Path | None = None,
+) -> bool:
+    """Delete one analysis and its sentence results in a single transaction."""
+    initialize_database(db_path)
+    with closing(_connect(db_path)) as connection, connection:
+        # Explicit child deletion also cleans databases created before FK enforcement.
+        connection.execute(
+            "DELETE FROM analysis_results WHERE analysis_id = ?", (analysis_id,)
+        )
+        cursor = connection.execute(
+            "DELETE FROM analysis_history WHERE id = ?", (analysis_id,)
+        )
+    return cursor.rowcount > 0
+
+
+def clear_analysis_history(db_path: str | Path | None = None) -> int:
+    """Delete analysis rows/results while preserving reference documents and models."""
+    initialize_database(db_path)
+    with closing(_connect(db_path)) as connection, connection:
+        connection.execute("DELETE FROM analysis_results")
+        cursor = connection.execute("DELETE FROM analysis_history")
+    return max(cursor.rowcount, 0)
 
 
 def get_analysis_details(
@@ -255,7 +288,7 @@ def get_analysis_details(
 ) -> dict[str, Any] | None:
     """Return a stored analysis and results, including essay text only if consented."""
     initialize_database(db_path)
-    with closing(sqlite3.connect(_database_path(db_path))) as connection, connection:
+    with closing(_connect(db_path)) as connection, connection:
         connection.row_factory = sqlite3.Row
         analysis_row = connection.execute(
             "SELECT * FROM analysis_history WHERE id = ?", (analysis_id,)
@@ -322,7 +355,7 @@ def seed_module1_reference_documents(
 
     inserted = 0
     timestamp = datetime.now(timezone.utc).isoformat()
-    with closing(sqlite3.connect(_database_path(db_path))) as connection, connection:
+    with closing(_connect(db_path)) as connection, connection:
         for doc_id, passages in grouped.items():
             combined_text = "\n\n".join(passages)
             content_bytes = combined_text.encode("utf-8")
