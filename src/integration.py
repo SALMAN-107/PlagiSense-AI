@@ -90,8 +90,10 @@ def _candidate_ids(
     selected = set(retrieved_by_id)
     if len(passages) <= _MAX_EXHAUSTIVE_PASSAGES:
         selected.update(passages)
-    elif not selected:
-        # Fallback only when LSH finds zero candidates (e.g. heavy paraphrasing)
+    else:
+        # Always add a lexical top-k shortlist, even when LSH returns some hits.
+        # LSH is approximate: a few unrelated bucket hits must not suppress a
+        # genuinely similar passage that was missed by the index.
         lexical_ranked = sorted(
             passages,
             key=lambda passage_id: (
