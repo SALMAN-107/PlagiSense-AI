@@ -39,7 +39,7 @@ class TestHybridCandidateRetrieval(unittest.TestCase):
             ],
         ):
             candidates, lsh_hit_count = _candidate_ids(
-                query, passages, lsh_index=object()
+                query, passages, object()
             )
 
         candidate_ids = [item["passage_id"] for item in candidates]
@@ -55,7 +55,7 @@ class TestHybridCandidateRetrieval(unittest.TestCase):
         }
         with patch("src.integration.retrieve_candidates", return_value=[]):
             candidates, lsh_hit_count = _candidate_ids(
-                query, passages, lsh_index=object()
+                query, passages, object()
             )
 
         self.assertEqual(lsh_hit_count, 0)
