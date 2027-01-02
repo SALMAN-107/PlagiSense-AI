@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - fix/core-reliability
+      - fix/hybrid-retrieval-audit
   pull_request:
     branches:
       - main
